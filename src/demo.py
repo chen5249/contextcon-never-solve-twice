@@ -7,13 +7,20 @@ import sys
 
 from .agents import SupportDesk
 from .corpus import TICKETS
-from .meko_client import MekoMCPClient, OfflineMekoClient
+from .meko_client import (MekoMCPClient, OfflineMekoClient,
+                          first_datapack_id)
 
 
 def main():
     live = "--live" in sys.argv
     meko = MekoMCPClient() if live else OfflineMekoClient()
-    print("datapacks:", meko.datapack_list())
+    listing = meko.datapack_list()
+    print("datapacks:", listing)
+    if live and not meko.datapack_id:
+        # Default datapack would work too, but pinning the first listed
+        # one keeps search, writes and promotion in the same datapack.
+        meko.datapack_id = first_datapack_id(listing)
+        print("using datapack:", meko.datapack_id)
     desk = SupportDesk(meko)
     # Agent A solves T-1001; Agent B (never saw it) gets the paraphrase.
     plan = [(TICKETS[0], "agent-a"), (TICKETS[1], "agent-b"),

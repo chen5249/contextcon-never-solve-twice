@@ -52,6 +52,11 @@ export MEKO_DATAPACK_ID=<datapack id>
 python3 -m src.demo --live
 ```
 
+If `MEKO_DATAPACK_ID` is unset, the demo pins the first datapack from
+`datapack_list` so search, writes and promotion stay in one datapack.
+After a write, search retries briefly (indexing lag) before giving up
+on reuse; tune with `MEKO_SEARCH_RETRIES` / `MEKO_SEARCH_DELAY`.
+
 The live client speaks MCP (JSON-RPC over HTTPS) to
 `https://mcp.mekodata.ai/mcp` with the API key as a Bearer token.
 
@@ -66,6 +71,8 @@ The live client speaks MCP (JSON-RPC over HTTPS) to
 - `docs/PLAN.md` — architecture and submission checklist
 
 ## Measured results (offline demo, deterministic)
+
+These numbers are from the offline stand-in, not a live Meko run.
 
 | Ticket | Agent | Mode | Tokens |
 | --- | --- | --- | --- |

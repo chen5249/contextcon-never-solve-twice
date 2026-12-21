@@ -5,7 +5,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.agents import SupportDesk
 from src.corpus import TICKETS
-from src.meko_client import OfflineMekoClient, _normalize_search, _unwrap
+from src.meko_client import (OfflineMekoClient, _normalize_search,
+                             _unwrap, first_datapack_id)
 
 
 class TestSharedMemory(unittest.TestCase):
@@ -34,6 +35,21 @@ class TestSharedMemory(unittest.TestCase):
         wrapped = {"content": [{"type": "text",
                                 "text": '{"memory_id": "m2"}'}]}
         self.assertEqual(_unwrap(wrapped), {"memory_id": "m2"})
+
+
+    def test_promoted_knowledge_hit_is_reused(self):
+        class KnowledgeOnly:
+            def context_search(self, query, agent_id):
+                return {"memory": [], "knowledge": [
+                    {"id": "k1", "text": "stored fix", "score": 0.8}]}
+        desk = SupportDesk(KnowledgeOnly())
+        self.assertEqual(desk.handle(TICKETS[1], "agent-b")["mode"],
+                         "reuse")
+
+    def test_first_datapack_id(self):
+        self.assertEqual(first_datapack_id(
+            {"datapacks": [{"datapack_id": "dp-1"}]}), "dp-1")
+        self.assertIsNone(first_datapack_id({"datapacks": []}))
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ demo and tests run with no account.
 import json
 import os
 import re
+import time
 import urllib.request
 from collections import Counter
 
@@ -33,6 +34,7 @@ class MekoMCPClient:
         self._session_id = None
         self._initialized = False
         self._conversations = {}
+        self._wrote_memory = False
 
     def _post(self, payload):
         body = json.dumps(payload).encode()
@@ -99,14 +101,28 @@ class MekoMCPClient:
         return self._call("datapack_list", {})
 
     def context_search(self, query, agent_id):
-        raw = self._call("context_search",
-                         {"query": query, "agent_id": agent_id,
-                          "limit": 5})
-        return _normalize_search(raw)
+        # A memory written seconds ago may not be indexed yet. Only after
+        # a write in this session, retry briefly instead of missing the
+        # reuse the demo exists to show. First searches never wait.
+        retries = int(os.environ.get("MEKO_SEARCH_RETRIES", "4")) \
+            if self._wrote_memory else 1
+        delay = float(os.environ.get("MEKO_SEARCH_DELAY", "3"))
+        result = {"memory": [], "knowledge": [], "conversations": []}
+        for attempt in range(max(1, retries)):
+            raw = self._call("context_search",
+                             {"query": query, "agent_id": agent_id,
+                              "limit": 5})
+            result = _normalize_search(raw)
+            if result["memory"] or result["knowledge"]:
+                return result
+            if attempt + 1 < retries:
+                time.sleep(delay)
+        return result
 
     def memory_add(self, text, agent_id):
         raw = self._call("memory_add",
                          {"text": text, "agent_id": agent_id})
+        self._wrote_memory = True
         return {"id": _find_id(raw), "text": text, "raw": raw}
 
     def conversation_add(self, messages, agent_id):
@@ -249,3 +265,23 @@ class OfflineMekoClient:
                 m["promoted"] = True
                 return {"ok": True, "id": memory_id}
         return {"ok": False}
+
+
+def first_datapack_id(listing):
+    """First datapack id from a datapack_list response, any nesting."""
+    if isinstance(listing, dict):
+        packs = listing.get("datapacks") or listing.get("items") or []
+        for pack in packs:
+            if isinstance(pack, dict) and (pack.get("id") or
+                                           pack.get("datapack_id")):
+                return pack.get("id") or pack.get("datapack_id")
+        for value in listing.values():
+            found = first_datapack_id(value)
+            if found:
+                return found
+    if isinstance(listing, list):
+        for item in listing:
+            found = first_datapack_id(item)
+            if found:
+                return found
+    return None

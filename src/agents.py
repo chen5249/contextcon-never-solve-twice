@@ -12,7 +12,13 @@ class SupportDesk:
     def handle(self, ticket, agent_id):
         """One agent handles one ticket. Returns a result dict."""
         found = self.meko.context_search(ticket["text"], agent_id)
-        hits = found.get("memory", []) if isinstance(found, dict) else []
+        hits = []
+        if isinstance(found, dict):
+            # A promoted resolution lives in shared knowledge, not private
+            # memory; either bucket is a valid reuse source.
+            hits = (found.get("memory", []) or []) + \
+                (found.get("knowledge", []) or [])
+            hits.sort(key=lambda h: -h.get("score", 0))
         best = hits[0] if hits else None
         if best and best.get("score", 0) >= REUSE_THRESHOLD:
             trace = {
@@ -49,7 +55,7 @@ class SupportDesk:
         """Promote stored resolutions to shared knowledge."""
         promoted = []
         for trace in self.traces:
-            if trace["decision"] == "solve-and-store":
+            if trace["decision"] == "solve-and-store" and trace.get("memory"):
                 self.meko.memory_promote(trace["memory"], trace["agent"])
                 promoted.append(trace["memory"])
         return promoted
