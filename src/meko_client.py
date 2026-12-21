@@ -97,8 +97,21 @@ class MekoMCPClient:
             raise RuntimeError(f"Meko {tool} error: {result}")
         return _unwrap(result)
 
+    def _ensure_conversation(self, agent_id):
+        agent_id = "shared-desk"
+        if agent_id not in self._conversations:
+            created = self._call("conversation_create", {
+                "agent_id": agent_id,
+                "session_id": f"never-solve-it-twice-{agent_id}",
+                "title": f"Support desk ({agent_id})",
+            })
+            self._conversations[agent_id] = _find_id(
+                created, keys=("conversation_id", "id"))
+        return self._conversations[agent_id]
+
     def datapack_list(self):
-        return self._call("datapack_list", {})
+        return self._call("datapack_list", {
+            "conversation_id": self._ensure_conversation("agent-a")})
 
     def context_search(self, query, agent_id):
         # A memory written seconds ago may not be indexed yet. Only after
@@ -111,6 +124,8 @@ class MekoMCPClient:
         for attempt in range(max(1, retries)):
             raw = self._call("context_search",
                              {"query": query, "agent_id": agent_id,
+                              "conversation_id":
+                                  self._ensure_conversation(agent_id),
                               "limit": 5})
             result = _normalize_search(raw)
             if result["memory"] or result["knowledge"]:
@@ -121,32 +136,28 @@ class MekoMCPClient:
 
     def memory_add(self, text, agent_id):
         raw = self._call("memory_add",
-                         {"text": text, "agent_id": agent_id})
+                         {"text": text, "agent_id": agent_id,
+                          "conversation_id":
+                              self._ensure_conversation(agent_id)})
         self._wrote_memory = True
         return {"id": _find_id(raw), "text": text, "raw": raw}
 
     def conversation_add(self, messages, agent_id):
         # Real API: create a conversation container, then add the turn.
-        if agent_id not in self._conversations:
-            created = self._call("conversation_create", {
-                "agent_id": agent_id,
-                "session_id": f"never-solve-it-twice-{agent_id}",
-                "title": f"Support desk ({agent_id})",
-            })
-            self._conversations[agent_id] = _find_id(
-                created, keys=("conversation_id", "id"))
+        self._ensure_conversation(agent_id)
         user = next((m["content"] for m in messages
                      if m.get("role") == "user"), "")
         assistant = next((m["content"] for m in messages
                           if m.get("role") == "assistant"), "")
         return self._call("conversation_add_message", {
-            "conversation_id": self._conversations[agent_id],
+            "conversation_id": self._ensure_conversation(agent_id),
             "input": user, "output": assistant, "agent_id": agent_id,
         })
 
     def memory_promote(self, memory_id, agent_id="agent-a"):
         return self._call("memory_promote", {
-            "memory_ids": [memory_id], "agent_id": agent_id})
+            "memory_ids": [memory_id], "agent_id": agent_id,
+            "conversation_id": self._ensure_conversation(agent_id)})
 
 
 def _unwrap(result):
@@ -206,6 +217,8 @@ def _hits(bucket):
 def _normalize_search(raw):
     if not isinstance(raw, dict):
         return {"memory": [], "knowledge": [], "conversations": []}
+    if isinstance(raw.get("results"), dict):
+        raw = raw["results"]
     return {
         "memory": _hits(raw.get("memory")),
         "knowledge": _hits(raw.get("knowledge_base")

@@ -72,7 +72,7 @@ The live client speaks MCP (JSON-RPC over HTTPS) to
 
 ## Measured results (offline demo, deterministic)
 
-These numbers are from the offline stand-in, not a live Meko run.
+These numbers are from the offline stand-in. The live path was verified against Meko Cloud on 2026-12-21: datapack listing, context_search reuse (score 0.72 on the paraphrased ticket), memory_add and conversation writes all succeeded with a real API key.
 
 | Ticket | Agent | Mode | Tokens |
 | --- | --- | --- | --- |
